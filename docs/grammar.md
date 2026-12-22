@@ -257,7 +257,7 @@ let answer = ask() /* Ask the default agent and receive a string */
 
 - Agents are declared before any other statement. Every kind works by running a command-line program, without going through a shell, so a prompt is safe no matter what characters it contains.
 - On Windows, a program installed with npm (a `.cmd` file) is started directly, without the command prompt. Any other batch file is run by the command prompt, with the prompt quoted so that no character in it acts as a command; a prompt with line breaks cannot be passed to such a file.
-- Options are written as literals (a string, `true`/`false`, or a list of strings). Common: `cmd` (the executable; required for `cli`), `args` (extra command-line arguments), `model`, `system` (system prompt), `dir` (working directory). `claude` only: `tools` (allowed tools), `permission`, `bare`. `cli` has no `model` option.
+- Options are written as literals (a string, `true`/`false`, or a list of strings). Common: `cmd` (the executable; required for `cli`), `args` (extra command-line arguments), `model`, `system` (system prompt), `dir` (working directory). `claude` only: `tools` (allowed tools), `permission`. `cli` has no `model` option.
 - For the kinds that answer on standard output, `-> type` appends a JSON Schema instruction to the end of the prompt, and the JSON is extracted from the returned text. `system` is prepended to the prompt.
 - If you leave the name in `ask(name)` empty, the default agent is used. The parentheses cannot be omitted.
 - If you omit `-> type`, the answer comes back as a string. The returned value is checked against the type.

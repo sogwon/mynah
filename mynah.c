@@ -1219,7 +1219,6 @@ typedef struct {
     char **args;                                /* common option: extra command-line arguments */
     int nargs;
     char *permission, *tools;                   /* claude only (tools is comma-joined) */
-    bool bare;
 } Agent;
 #define AGENTS_MAX 64
 static Agent agents[AGENTS_MAX];                /* number 0 is the default agent */
@@ -2590,7 +2589,7 @@ static void let_decl(void) {
  *   agent mine = cli {cmd: "my-agent", args: ["--quiet"]}
  * Agents can be declared only at the top of the file (before any other statement); the first one declared becomes the default agent.
  * Option values are written as literals (strings, true/false, lists of strings).
- *   common: cmd, args, model, system, dir      claude only: tools, permission, bare */
+ *   common: cmd, args, model, system, dir      claude only: tools, permission */
 static bool agents_open;            /* whether agent declarations are still accepted */
 
 /* A name after 'agent' means a declaration (peeks past P.cur when it is agent).
@@ -2608,12 +2607,6 @@ static void agent_option(Agent *a) {
     if (key.type == T_STRING) { ks++; kn -= 2; }
 #define KEY(w) (kn == (int)strlen(w) && memcmp(ks, w, kn) == 0)
     consume(T_COLON, "expected ':' after the option name");
-    if (KEY("bare")) {
-        if (match(T_TRUE)) a->bare = true;
-        else if (match(T_FALSE)) a->bare = false;
-        else error_cur("the bare option must be true or false");
-        return;
-    }
     if (KEY("tools") || KEY("args")) {
         bool tools = KEY("tools");
         Buf b = {0};
@@ -2641,7 +2634,7 @@ static void agent_option(Agent *a) {
                   KEY("dir") ? &a->dir : KEY("permission") ? &a->permission : NULL;
 #undef KEY
     if (!slot) {
-        error_at(&key, "unknown agent option (cmd, args, model, system, dir / claude only: tools, permission, bare)");
+        error_at(&key, "unknown agent option (cmd, args, model, system, dir / claude only: tools, permission)");
         return;
     }
     consume(T_STRING, "this option's value must be a string");
@@ -2682,8 +2675,8 @@ static void agent_decl(void) {
         consume(T_RBRACE, "expected '}' at the end of the agent options");
     }
 
-    if (!a.kind->claude && (a.permission || a.tools || a.bare))
-        error_at(&name, "the tools, permission, and bare options can only be used with a claude agent");
+    if (!a.kind->claude && (a.permission || a.tools))
+        error_at(&name, "the tools and permission options can only be used with a claude agent");
     if (!a.kind->cmd && !a.cmd)
         error_at(&name, "a cli agent needs a program to run; set it with {cmd: \"program\"}");
     if (!a.kind->model_flag && a.model)
@@ -4473,7 +4466,6 @@ static const char *agent_start(const Agent *ag, Buf *prompt, bool text_mode, con
         args_add(&args, "json");
         args_add(&args, "--no-session-persistence");
         if (!text_mode) { args_add(&args, "--json-schema"); args_add(&args, schema); }
-        if (ag->bare) args_add(&args, "--bare");
         if (ag->tools && *ag->tools) { args_add(&args, "--allowedTools"); args_add(&args, ag->tools); }
         if (ag->system)     { args_add(&args, "--append-system-prompt"); args_add(&args, ag->system); }
         if (ag->permission) { args_add(&args, "--permission-mode"); args_add(&args, ag->permission); }
