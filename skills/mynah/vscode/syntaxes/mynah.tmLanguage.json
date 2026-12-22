@@ -75,7 +75,7 @@
     },
     "builtins": {
       "name": "support.function.builtin.mynah",
-      "match": "\\b(len|type|split|args|input|log|sleep|await|to_json|from_json|gc|clock|sqrt|floor)(?=\\s*\\()"
+      "match": "\\b(len|type|split|args|input|log|sleep|await|to_json|from_json|gc|clock|time|date|datetime|timestamp|parse_date|rand|seed|sqrt|floor)(?=\\s*\\()"
     },
     "types": {
       "name": "support.type.mynah",

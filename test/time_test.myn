@@ -1,0 +1,59 @@
+# Checks time, date, datetime, timestamp, parse_date, rand, seed, pick, and shuffle. Run from the repository root:  ./mynah test/time_test.myn
+let failed = 0
+fn check(name: string, ok: bool) {
+  if not ok {
+    print("FAILED", name)
+    failed += 1
+  }
+}
+
+let t = time()
+check("time is a number", type(t) == "number")
+check("time is after 2024", t > 1704067200)
+sleep(0.2)
+let waited = time() - t
+check("time counts sleep", waited >= 0.15 and waited < 5)
+
+let d = date()
+check("date is a string", type(d) == "string")
+check("date default format", len(d) == 19 and len(split(d, "-")) == 3 and len(split(d, ":")) == 3)
+check("date format", date("%Y") == split(d, "-")[0] or date("%Y") == string(int(split(d, "-")[0]) + 1))
+check("date literal text", date("year %%") == "year %")
+check("date empty format", date("") == "")
+
+# date with a time, datetime, timestamp, parse_date
+let x = parse_date("2026-12-22 14:05:09")
+check("parse_date", type(x) == "number")
+check("date at a time", date("%Y-%m-%d %H:%M:%S", x) == "2026-12-22 14:05:09")
+let dt = datetime(x)
+check("datetime", dt["year"] == 2026 and dt["month"] == 12 and dt["day"] == 22 and dt["hour"] == 14 and dt["minute"] == 5 and dt["second"] == 9)
+check("weekday is ISO", dt["weekday"] == 2)
+check("yearday", dt["yearday"] == 356 and datetime(parse_date("2026-01-01"))["yearday"] == 1)
+check("timestamp round trip", timestamp(dt) == x)
+check("timestamp defaults", timestamp({"year": 2026, "month": 12, "day": 22}) == parse_date("2026-12-22"))
+check("timestamp carries over", timestamp({"year": 2026, "month": 13, "day": 1}) == parse_date("2027-01-01"))
+check("sunday is 7", datetime(parse_date("2026-12-27"))["weekday"] == 7)
+check("parse_date forms", parse_date("2026-12-22T14:05:09") == x and parse_date("2026-12-22 14:05") == x - 9)
+check("parse_date leap day", parse_date("2028-02-29") != nil and parse_date("2026-02-29") == nil)
+check("parse_date bad", parse_date("2026-13-01") == nil and parse_date("2026-12-22 ") == nil and parse_date("26-12-22") == nil and parse_date("") == nil)
+check("datetime now", datetime()["year"] >= 2024)
+
+# rand, seed, pick, shuffle
+let ok = true
+for i in split("..................................................", "") {
+  let r = rand()
+  let n = rand(-2, 3)
+  if r < 0 or r >= 1 or n < -2 or n > 3 or n != int(n) { ok = false }
+}
+check("rand ranges", ok)
+check("rand single value", rand(5, 5) == 5)
+seed(42)
+let first = [rand(), rand(1, 100)]
+seed(42)
+check("seed repeats", first[0] == rand() and first[1] == rand(1, 100))
+let xs = [1, 2, 3, 4, 5]
+let same = xs.shuffle()
+check("shuffle returns the list", same == xs and len(xs) == 5)
+check("shuffle keeps the elements", xs.sort() == [1, 2, 3, 4, 5])
+check("pick", xs.pick() in xs and [].pick() == nil and len(xs) == 5)
+print("failed:", failed)
