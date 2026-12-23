@@ -2,7 +2,7 @@
 #   ./mynah examples/agent_test.myn
 agent mock = claude {cmd: "test/mock_claude.py"}
 agent opts = claude {cmd: "test/mock_claude.py", model: "sonnet", system: "Answer briefly",
-                    tools: ["Read", "Grep"], permission: "dontAsk", bare: true, args: ["--verbose"]}
+                    tools: ["Read", "Grep"], permission: "dontAsk", args: ["--verbose"]}
 agent in_tmp = claude {cmd: "test/mock_claude.py", dir: "test"}
 agent coder = codex {cmd: "test/mock_cli.py", model: "model-a"}
 agent gem = gemini {cmd: "test/mock_cli.py", system: "[System] Answer briefly", dir: "test"}

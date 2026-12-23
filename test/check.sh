@@ -22,6 +22,7 @@ run "features"      ""               examples/features.myn
 run "types"         ""               examples/types.myn
 run "free"          ""               examples/free_test.myn
 run "agents"        "failed: 0"      test/args_test.myn
+run "time, date"    "failed: 0"      test/time_test.myn
 
 run "mock claude"   "report card"    examples/sample.myn term1
 run "async"         "done"           examples/async_test.myn
@@ -34,6 +35,22 @@ case $(uname -s) in
     run "npm shim"    "failed: 0"    test/args_test.myn shim
     ;;
 esac
+
+# runtime errors, not crashes: an unknown date() conversion would crash the C library on Windows
+fails() {   # fails <name> <text the error must contain> <one line of script>
+  printf '%s\n' "$3" > "$tmp/fail.myn"
+  "$mynah" --log "$tmp/log" "$tmp/fail.myn" > "$tmp/out" 2>&1
+  if [ $? -ne 0 ] && grep -q "$2" "$tmp/out"; then echo "ok      $1"
+  else echo "FAILED  $1"; sed 's/^/        /' "$tmp/out"; bad=1; fi
+}
+fails "date: bad format"       "unknown conversion"  'print(date("%Q"))'
+fails "date: before 1970"      "between 1970"        'print(date("%Y", -1))'
+fails "timestamp: no year"     "needs a year"        'print(timestamp({"month": 1}))'
+fails "timestamp: unknown key" "unknown key"         'print(timestamp({"year": 2026, "minutes": 1}))'
+fails "rand: one argument"     "rand(a, b)"          'print(rand(6))'
+fails "rand: a > b"            "larger than b"       'print(rand(3, 1))'
+fails "rand: not integers"     "integers"            'print(rand(0.5, 2))'
+fails "pick: not a list"       "only be used on a list" 'print({"a": 1}.pick())'
 
 # a program that does not exist is an error, not a crash
 printf 'agent x = cli {cmd: "no-such-program-here"}\nprint(ask() /* hi */)\n' > "$tmp/missing.myn"

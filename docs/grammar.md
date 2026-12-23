@@ -137,7 +137,7 @@ Calling a type name like a function converts a value to that type.
 
 ## 11. List and map methods
 
-They are called only in the form `target.name(args)`. All of them change the target in place.
+They are called only in the form `target.name(args)`. All of them except `pick` change the target in place.
 
 | Call | What it does | Returns |
 |---|---|---|
@@ -153,10 +153,12 @@ They are called only in the form `target.name(args)`. All of them change the tar
 | `m.sort_by_value()` | Sort by value (same as `sort()` on a list) | `m` |
 | `xs.shift()` | Remove from the front (lists only) | The removed value (`nil` if empty) |
 | `xs.pop()` | Remove from the end (lists only) | The removed value (`nil` if empty) |
+| `xs.shuffle()` | Put the elements in a random order (lists only) | `xs` |
+| `xs.pick()` | A random element. The list does not change (lists only) | The element (`nil` if empty) |
 
 - The same name does the same job on lists and maps: `push` adds, `remove` removes, `sort` sorts.
 - The only way to put a single key:value pair into a map is `m["key"] = value`. There is no `m.set` or `m.add`.
-- Everything except `shift` and `pop` returns the target, so calls can be chained: `m.push({"a": 1}).remove("b")`.
+- Everything except `shift`, `pop`, and `pick` returns the target, so calls can be chained: `m.push({"a": 1}).remove("b")`.
 - When `push` or `remove` is given a list, it always handles the elements inside one by one. To treat the list itself as a single element, wrap it once more: `xs.push([[1, 2]])`, `xs.remove([[1, 2]])`.
 - `remove` simply skips missing values, missing keys, and values that cannot be keys (`nil` and so on). In a method argument a key is a value, so write it as a string: `m.remove("name")`.
 - The sort order is booleans < numbers < strings < everything else, and equal values keep their original order. `nil`, lists, maps, and functions gather at the end in their original order.
@@ -169,7 +171,7 @@ Cases that are a runtime error:
 |---|---|
 | `push` | The target is neither a list nor a map; a map was given a value that is not a map |
 | `remove` `sort` `sort_by_value` | The target is neither a list nor a map |
-| `shift` `pop` | The target is not a list |
+| `shift` `pop` `shuffle` `pick` | The target is not a list |
 
 An unknown method name, a wrong number of arguments, and `xs.shift` without parentheses are compile errors.
 
@@ -188,7 +190,16 @@ An unknown method name, a wrong number of arguments, and `xs.shift` without pare
 | `await(value, ...)` | Wait for every pending `async ask` among the values, including those inside lists and maps. Returns `nil` |
 | `to_json(value)`, `from_json(string)` | Convert to JSON, read JSON |
 | `gc()` | Run the GC right away |
+| `time()` | The current time in seconds since 1970-01-01 UTC, with fractions. Keeps counting during `sleep` and `ask`, so use it to measure how long something took |
+| `date()`, `date(format)`, `date(format, time)` | A local date and time as a string, now or at that time (seconds, as from `time()`): `"2026-12-21 14:05:09"`. The format uses strftime conversions: `date("%Y/%m/%d")` → `"2026/12/21"` (`%Z` is not allowed) |
+| `datetime()`, `datetime(time)` | A local date and time split into a map: `{"year": 2026, "month": 12, "day": 22, "hour": 14, "minute": 5, "second": 9, "weekday": 2, "yearday": 356}`. `weekday` is 1 (Monday) to 7 (Sunday); `yearday` is 1 on January 1st |
+| `timestamp(map)` | The reverse of `datetime`: a map to seconds. `year` is required; `month` and `day` default to 1, the rest to 0. Values past their range carry over: `"month": 13` is January of the next year. `weekday` and `yearday` are ignored; any other key is an error |
+| `parse_date(string)` | Read `"2026-12-22"`, `"2026-12-22 14:05"`, or `"2026-12-22 14:05:09"` (`T` in place of the space works too) as local time and return the seconds. `nil` if the text is in another form or names a day that does not exist |
+| `rand()`, `rand(a, b)` | A random number from 0 up to (not including) 1; a random integer from `a` to `b`, both included. Not for passwords or keys |
+| `seed(n)` | Fix the random sequence with an integer, so that a run can be repeated. The same seed gives the same numbers on every OS. Without it, each run differs |
 | `clock()` `sqrt(x)` `floor(x)` | CPU time used by the program (seconds), square root, round down |
+
+Times are numbers: seconds since 1970-01-01 UTC. Add seconds to move a time (`time() + 86400` is a day later); to keep the same clock time across a daylight-saving change, go through a map: `let d = datetime()`, `d["day"] += 1`, `timestamp(d)`. Times from 1970 to 3000 work; others are a runtime error (`parse_date` returns `nil`).
 
 ### Log file
 
@@ -257,7 +268,7 @@ let answer = ask() /* Ask the default agent and receive a string */
 
 - Agents are declared before any other statement. Every kind works by running a command-line program, without going through a shell, so a prompt is safe no matter what characters it contains.
 - On Windows, a program installed with npm (a `.cmd` file) is started directly, without the command prompt. Any other batch file is run by the command prompt, with the prompt quoted so that no character in it acts as a command; a prompt with line breaks cannot be passed to such a file.
-- Options are written as literals (a string, `true`/`false`, or a list of strings). Common: `cmd` (the executable; required for `cli`), `args` (extra command-line arguments), `model`, `system` (system prompt), `dir` (working directory). `claude` only: `tools` (allowed tools), `permission`, `bare`. `cli` has no `model` option.
+- Options are written as literals (a string, `true`/`false`, or a list of strings). Common: `cmd` (the executable; required for `cli`), `args` (extra command-line arguments), `model`, `system` (system prompt), `dir` (working directory). `claude` only: `tools` (allowed tools), `permission`. `cli` has no `model` option.
 - For the kinds that answer on standard output, `-> type` appends a JSON Schema instruction to the end of the prompt, and the JSON is extracted from the returned text. `system` is prepended to the prompt.
 - If you leave the name in `ask(name)` empty, the default agent is used. The parentheses cannot be omitted.
 - If you omit `-> type`, the answer comes back as a string. The returned value is checked against the type.

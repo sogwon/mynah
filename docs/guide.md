@@ -330,6 +330,17 @@ let name = input("Name: ")           # read one line as a string
 let age = int(input("Age: "))        # convert it to use it as a number
 log("received", name, age)           # write to the log file only, not to the screen
 sleep(0.5)                           # pause for 0.5 seconds
+print(date())                        # "2026-12-21 14:05:09", the local date and time
+print(date("%Y/%m/%d"))              # "2026/12/21" (strftime format)
+let started = time()                 # seconds since 1970, with fractions
+print("took", time() - started, "s") # unlike clock(), counts the time spent waiting too
+let due = parse_date("2026-12-31")   # seconds, or nil if it is not a date
+print(date("%m/%d", due), floor((due - time()) / 86400), "days left")
+print(datetime()["weekday"])         # 1 Monday ... 7 Sunday
+let dice = rand(1, 6)                # an integer from 1 to 6
+let team = ["A", "B", "C"]
+team.shuffle()                       # random order, in place
+print(team.pick())                   # one element at random
 ```
 
 When the input runs out, `input()` returns `nil`. To read text piped in (`cat notes.txt | ./mynah count.myn`), read until then:

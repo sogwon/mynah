@@ -17,8 +17,8 @@
  *   - for x in list/map/string, break, continue
  *   - compound assignment += -= *= /=, membership test x in y
  *   - mark-sweep garbage collector (strings, lists, maps)
- *   - built-in functions: len type split input args log sleep
- *   - list/map methods: push remove sort sort_by_value (lists and maps), shift pop (lists only)
+ *   - built-in functions: len type split input args log sleep time date datetime timestamp parse_date rand seed
+ *   - list/map methods: push remove sort sort_by_value (lists and maps), shift pop pick shuffle (lists only)
  *     reading a missing list position xs[9] gives nil, like a missing map key
  *     called only in dot form (+ is not used on lists/maps; remove, keys, values were removed)
  *   - fused instructions: n - 1 → SUB_K, if n < 2 → JLT_K, x = ... → SET_*_POP
@@ -1219,7 +1219,6 @@ typedef struct {
     char **args;                                /* common option: extra command-line arguments */
     int nargs;
     char *permission, *tools;                   /* claude only (tools is comma-joined) */
-    bool bare;
 } Agent;
 #define AGENTS_MAX 64
 static Agent agents[AGENTS_MAX];                /* number 0 is the default agent */
@@ -1240,6 +1239,8 @@ static bool n_push(int argc, Value *a, Value *out);
 static bool n_remove(int argc, Value *a, Value *out);
 static bool n_sort(int argc, Value *a, Value *out);
 static bool n_sort_by_value(int argc, Value *a, Value *out);
+static bool n_pick(int argc, Value *a, Value *out);
+static bool n_shuffle(int argc, Value *a, Value *out);
 
 /* ============================================================
  * 3. Bytecode
@@ -2057,6 +2058,7 @@ static void index_(bool can_assign) {
 static const struct { const char *name; NativeFn fn; int min, max; } methods[] = {
     {"shift", n_shift, 0, 0}, {"pop", n_pop, 0, 0}, {"push", n_push, 1, 1},
     {"remove", n_remove, 1, 1}, {"sort", n_sort, 0, 0}, {"sort_by_value", n_sort_by_value, 0, 0},
+    {"pick", n_pick, 0, 0}, {"shuffle", n_shuffle, 0, 0},
 };
 #define NMETHODS ((int)(sizeof methods / sizeof methods[0]))
 static int find_method(const char *name, int len) {
@@ -2590,7 +2592,7 @@ static void let_decl(void) {
  *   agent mine = cli {cmd: "my-agent", args: ["--quiet"]}
  * Agents can be declared only at the top of the file (before any other statement); the first one declared becomes the default agent.
  * Option values are written as literals (strings, true/false, lists of strings).
- *   common: cmd, args, model, system, dir      claude only: tools, permission, bare */
+ *   common: cmd, args, model, system, dir      claude only: tools, permission */
 static bool agents_open;            /* whether agent declarations are still accepted */
 
 /* A name after 'agent' means a declaration (peeks past P.cur when it is agent).
@@ -2608,12 +2610,6 @@ static void agent_option(Agent *a) {
     if (key.type == T_STRING) { ks++; kn -= 2; }
 #define KEY(w) (kn == (int)strlen(w) && memcmp(ks, w, kn) == 0)
     consume(T_COLON, "expected ':' after the option name");
-    if (KEY("bare")) {
-        if (match(T_TRUE)) a->bare = true;
-        else if (match(T_FALSE)) a->bare = false;
-        else error_cur("the bare option must be true or false");
-        return;
-    }
     if (KEY("tools") || KEY("args")) {
         bool tools = KEY("tools");
         Buf b = {0};
@@ -2641,7 +2637,7 @@ static void agent_option(Agent *a) {
                   KEY("dir") ? &a->dir : KEY("permission") ? &a->permission : NULL;
 #undef KEY
     if (!slot) {
-        error_at(&key, "unknown agent option (cmd, args, model, system, dir / claude only: tools, permission, bare)");
+        error_at(&key, "unknown agent option (cmd, args, model, system, dir / claude only: tools, permission)");
         return;
     }
     consume(T_STRING, "this option's value must be a string");
@@ -2682,8 +2678,8 @@ static void agent_decl(void) {
         consume(T_RBRACE, "expected '}' at the end of the agent options");
     }
 
-    if (!a.kind->claude && (a.permission || a.tools || a.bare))
-        error_at(&name, "the tools, permission, and bare options can only be used with a claude agent");
+    if (!a.kind->claude && (a.permission || a.tools))
+        error_at(&name, "the tools and permission options can only be used with a claude agent");
     if (!a.kind->cmd && !a.cmd)
         error_at(&name, "a cli agent needs a program to run; set it with {cmd: \"program\"}");
     if (!a.kind->model_flag && a.model)
@@ -3383,6 +3379,24 @@ static bool n_floor(int argc, Value *a, Value *out) {
     *out = NUM_V(floor(a[0].as.n));
     return true;
 }
+/* time(): the current time as seconds since 1970-01-01 00:00:00 UTC, with fractions.
+ * Unlike clock(), it keeps counting while the script waits (sleep, ask) */
+static bool n_time(int argc, Value *a, Value *out) {
+    (void)a;
+    NEED_ARGS("time", 0);
+#ifdef _WIN32
+    FILETIME ft;
+    GetSystemTimeAsFileTime(&ft);               /* 100 ns units since 1601-01-01 */
+    uint64_t t = ((uint64_t)ft.dwHighDateTime << 32) | ft.dwLowDateTime;
+    *out = NUM_V((double)(t - 116444736000000000ULL) / 1e7);
+#else
+    struct timespec ts;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    *out = NUM_V((double)ts.tv_sec + ts.tv_nsec / 1e9);
+#endif
+    return true;
+}
+
 /* Strings are counted in characters, not bytes ("éü" → 2) */
 static bool n_len(int argc, Value *a, Value *out) {
     NEED_ARGS("len", 1);
@@ -4473,7 +4487,6 @@ static const char *agent_start(const Agent *ag, Buf *prompt, bool text_mode, con
         args_add(&args, "json");
         args_add(&args, "--no-session-persistence");
         if (!text_mode) { args_add(&args, "--json-schema"); args_add(&args, schema); }
-        if (ag->bare) args_add(&args, "--bare");
         if (ag->tools && *ag->tools) { args_add(&args, "--allowedTools"); args_add(&args, ag->tools); }
         if (ag->system)     { args_add(&args, "--append-system-prompt"); args_add(&args, ag->system); }
         if (ag->permission) { args_add(&args, "--permission-mode"); args_add(&args, ag->permission); }
@@ -4925,6 +4938,253 @@ static int force_operands(uint8_t op, const uint8_t *ip, Value *sp, Value *slots
 #undef FileH
 }
 
+/* A time in seconds (time(), timestamp(), parse_date()) as local time. Before 1970 is an error:
+ * the Windows C library cannot convert it */
+static bool local_tm(const char *fname, Value v, struct tm *out) {
+    if (v.t != V_NUM) return nerr("%s(): the time must be a number (seconds since 1970, as from time())", fname);
+    double t = v.as.n;
+    if (!(t >= 0 && t < 32503680000.0)) return nerr("%s(): the time must be between 1970 and 3000", fname);
+    time_t tt = (time_t)t;
+    struct tm *tm = localtime(&tt);
+    if (!tm) return nerr("%s(): could not convert the time to local time", fname);
+    *out = *tm;
+    return true;
+}
+
+/* date(), date(format), date(format, t): a local date and time as a string, now or at time t.
+ *   date()                  →  "2026-12-21 14:05:09"
+ *   date("%Y/%m/%d")        →  "2026/12/21"      (strftime conversions; %Z is not allowed: on Windows it is not UTF-8)
+ *   date("%m/%d", time() + 86400)   →  tomorrow */
+static bool n_date(int argc, Value *a, Value *out) {
+    if (argc > 2) return nerr("date(): takes 0 to 2 arguments: date(), date(format), date(format, time)");
+    const char *fmt = "%Y-%m-%d %H:%M:%S";
+    if (argc >= 1) {
+        if (a[0].t != V_STR) return nerr("date(): the format must be a string");
+        Str *s = a[0].as.s;
+        if ((int)strlen(s->chars) != s->len) return nerr("date(): the format cannot contain a NUL character");
+        for (int i = 0; i < s->len; i++) {     /* unknown conversions crash the C library on Windows: check first */
+            if (s->chars[i] != '%') continue;
+            char c = ++i < s->len ? s->chars[i] : '\0';
+            if (!c || !strchr("aAbBcCdDeFgGhHIjmMnprRStTuUVwWxXyYz%", c))
+                return nerr("date(): unknown conversion '%%%c' in the format", c ? c : ' ');
+        }
+        fmt = s->chars;
+    }
+    struct tm tm;
+    if (!local_tm("date", argc == 2 ? a[1] : NUM_V((double)time(NULL)), &tm)) return false;
+    if (!*fmt) { *out = STR_V(str_new("", 0)); return true; }
+    for (size_t cap = 256; cap <= (1u << 20); cap *= 4) {
+        char *buf = malloc(cap);
+        if (!buf) return nerr("date(): out of memory");
+        size_t n = strftime(buf, cap, fmt, &tm);
+        if (n) { *out = STR_V(str_new(buf, (int)n)); free(buf); return true; }
+        free(buf);
+    }
+    *out = STR_V(str_new("", 0));               /* conversions that print nothing, like "%p" in some locales */
+    return true;
+}
+
+/* The keys of a datetime() map, in order, and their defaults in timestamp() (-1: required) */
+static const struct { const char *key; int def; } dt_keys[] = {
+    {"year", -1}, {"month", 1}, {"day", 1}, {"hour", 0}, {"minute", 0}, {"second", 0},
+};
+
+/* datetime() or datetime(t): local time split into a map.
+ *   {"year": 2026, "month": 12, "day": 22, "hour": 14, "minute": 5, "second": 9, "weekday": 2, "yearday": 356}
+ *   weekday is ISO: 1 Monday ... 7 Sunday. yearday: 1 for January 1st */
+static bool n_datetime(int argc, Value *a, Value *out) {
+    if (argc > 1) return nerr("datetime(): takes 0 or 1 argument");
+    struct tm tm;
+    if (!local_tm("datetime", argc == 1 ? a[0] : NUM_V((double)time(NULL)), &tm)) return false;
+    int vals[] = {tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec,
+                  tm.tm_wday == 0 ? 7 : tm.tm_wday, tm.tm_yday + 1};
+    const char *keys[] = {"year", "month", "day", "hour", "minute", "second", "weekday", "yearday"};
+    Map *m = map_new();
+    tmp_push(MAP_V(m));                         /* protect the map while key strings are created */
+    for (int i = 0; i < 8; i++) map_set(m, STR_V(str_new(keys[i], (int)strlen(keys[i]))), NUM_V(vals[i]));
+    tmp_pop();
+    *out = MAP_V(m);
+    return true;
+}
+
+/* Local date and time → seconds since 1970, or -1 if it cannot be converted */
+static double local_seconds(const int v[6]) {
+    struct tm tm = {0};
+    tm.tm_year = v[0] - 1900; tm.tm_mon = v[1] - 1; tm.tm_mday = v[2];
+    tm.tm_hour = v[3]; tm.tm_min = v[4]; tm.tm_sec = v[5];
+    tm.tm_isdst = -1;                           /* let the C library decide daylight saving time */
+    time_t t = mktime(&tm);
+    return t == (time_t)-1 ? -1 : (double)t;
+}
+
+/* timestamp(map): the reverse of datetime(). year is required; month and day default to 1, the rest to 0.
+ * Values out of range carry over, as in mktime: {"year": 2026, "month": 13} is January 2027.
+ * weekday and yearday are ignored, so datetime() maps can be passed back as they are */
+static bool n_timestamp(int argc, Value *a, Value *out) {
+    NEED_ARGS("timestamp", 1);
+    if (a[0].t != V_MAP) return nerr("timestamp(): requires a map like {\"year\": 2026, \"month\": 12, \"day\": 22}");
+    Map *m = a[0].as.m;
+    for (int i = 0; i < m->count; i++) {        /* unknown keys are an error, to catch typos like "minutes" */
+        Value k = m->entries[i].key;
+        if (k.t == V_UNDEF) continue;
+        bool known = k.t == V_STR && (strcmp(k.as.s->chars, "weekday") == 0 || strcmp(k.as.s->chars, "yearday") == 0);
+        for (int j = 0; j < 6 && !known; j++) known = k.t == V_STR && strcmp(k.as.s->chars, dt_keys[j].key) == 0;
+        if (!known) {
+            Buf b = {0};
+            buf_value(&b, k, true, 0);
+            nerr("timestamp(): unknown key %.*s (year, month, day, hour, minute, second)", b.len < 80 ? b.len : 80, b.p ? b.p : "");
+            free(b.p);
+            return false;
+        }
+    }
+    int v[6];
+    for (int j = 0; j < 6; j++) {
+        Value x;
+        if (!map_get_cstr(m, dt_keys[j].key, &x)) {
+            if (dt_keys[j].def < 0) return nerr("timestamp(): the map needs a year");
+            v[j] = dt_keys[j].def;
+            continue;
+        }
+        if (x.t != V_NUM || !is_int_num(x.as.n) || fabs(x.as.n) > 1e8)
+            return nerr("timestamp(): %s must be an integer", dt_keys[j].key);
+        v[j] = (int)x.as.n;
+    }
+    double t = local_seconds(v);
+    if (!(t >= 0 && t < 32503680000.0)) return nerr("timestamp(): the date must be between 1970 and 3000");
+    *out = NUM_V(t);
+    return true;
+}
+
+/* parse_date(text): reads "2026-12-22", "2026-12-22 14:05", or "2026-12-22 14:05:09" ('T' instead of the space too)
+ * as local time and returns seconds since 1970. nil if the text is not in one of those forms,
+ * names a day that does not exist (February 30th), or falls outside 1970 to 3000 */
+static bool parse_digits(const char **p, int n, int *out) {
+    int v = 0;
+    for (int i = 0; i < n; i++, (*p)++) {
+        if (**p < '0' || **p > '9') return false;
+        v = v * 10 + (**p - '0');
+    }
+    *out = v;
+    return true;
+}
+static bool n_parse_date(int argc, Value *a, Value *out) {
+    NEED_ARGS("parse_date", 1);
+    if (a[0].t != V_STR) return nerr("parse_date(): requires a string like \"2026-12-22\"");
+    const char *p = a[0].as.s->chars, *end = p + a[0].as.s->len;
+    int v[6] = {0};
+    *out = NIL_V;
+    if (!parse_digits(&p, 4, &v[0]) || *p++ != '-' || !parse_digits(&p, 2, &v[1]) || *p++ != '-' ||
+        !parse_digits(&p, 2, &v[2])) return true;
+    if (p < end) {
+        if ((*p != ' ' && *p != 'T') || (p++, !parse_digits(&p, 2, &v[3])) || *p++ != ':' || !parse_digits(&p, 2, &v[4]))
+            return true;
+        if (p < end && (*p++ != ':' || !parse_digits(&p, 2, &v[5]))) return true;
+    }
+    if (p != end) return true;
+    static const int mdays[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    if (v[1] < 1 || v[1] > 12 || v[3] > 23 || v[4] > 59 || v[5] > 59) return true;
+    bool leap = (v[0] % 4 == 0 && v[0] % 100 != 0) || v[0] % 400 == 0;
+    if (v[2] < 1 || v[2] > mdays[v[1] - 1] + (v[1] == 2 && leap)) return true;
+    double t = local_seconds(v);
+    if (t >= 0 && t < 32503680000.0) *out = NUM_V(t);
+    return true;
+}
+
+/* ---------- random numbers ----------
+ * xoshiro256** (seeded through splitmix64), the same sequence for the same seed on every platform.
+ * Not for passwords or keys. Without seed(), the seed comes from the time and the process id at the first use */
+static uint64_t rng[4];
+static bool rng_ready;
+
+static uint64_t splitmix64(uint64_t *x) {
+    uint64_t z = (*x += 0x9E3779B97F4A7C15ULL);
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+    return z ^ (z >> 31);
+}
+static void rng_seed(uint64_t seed) {
+    for (int i = 0; i < 4; i++) rng[i] = splitmix64(&seed);
+    rng_ready = true;
+}
+static uint64_t rotl64(uint64_t x, int k) { return (x << k) | (x >> (64 - k)); }
+static uint64_t rng_next(void) {
+    if (!rng_ready) {
+        Value t;
+        n_time(0, NULL, &t);
+#ifdef _WIN32
+        uint64_t pid = GetCurrentProcessId();
+#else
+        uint64_t pid = (uint64_t)getpid();
+#endif
+        uint64_t bits;
+        memcpy(&bits, &t.as.n, sizeof bits);
+        rng_seed(bits ^ (pid << 32) ^ (uint64_t)clock());
+    }
+    uint64_t result = rotl64(rng[1] * 5, 7) * 9, t = rng[1] << 17;
+    rng[2] ^= rng[0]; rng[3] ^= rng[1]; rng[1] ^= rng[2]; rng[0] ^= rng[3];
+    rng[2] ^= t;
+    rng[3] = rotl64(rng[3], 45);
+    return result;
+}
+/* A uniform integer from 0 to span - 1 (span > 0), without the bias of a plain % */
+static uint64_t rng_below(uint64_t span) {
+    uint64_t limit = (0 - span) % span;         /* 2^64 mod span: drop the uneven part at the bottom */
+    for (;;) {
+        uint64_t r = rng_next();
+        if (r >= limit) return r % span;
+    }
+}
+
+#define RAND_INT_MAX 9007199254740992.0         /* 2^53: every integer up to here is exact in a number */
+
+/* rand(): a number from 0 up to (not including) 1.  rand(a, b): an integer from a to b, both included */
+static bool n_rand(int argc, Value *a, Value *out) {
+    if (argc == 0) {
+        *out = NUM_V((double)(rng_next() >> 11) * (1.0 / 9007199254740992.0));
+        return true;
+    }
+    if (argc == 1) return nerr("rand(): use rand() for a number from 0 to 1, rand(a, b) for an integer from a to b, xs.pick() for an element");
+    if (argc != 2) return nerr("rand(): takes 0 or 2 arguments");
+    for (int i = 0; i < 2; i++)
+        if (a[i].t != V_NUM || !is_int_num(a[i].as.n) || fabs(a[i].as.n) > RAND_INT_MAX)
+            return nerr("rand(a, b): a and b must be integers between -2^53 and 2^53");
+    int64_t lo = (int64_t)a[0].as.n, hi = (int64_t)a[1].as.n;
+    if (lo > hi) return nerr("rand(a, b): a must not be larger than b");
+    *out = NUM_V((double)(lo + (int64_t)rng_below((uint64_t)(hi - lo) + 1)));
+    return true;
+}
+
+/* seed(n): fixes the random sequence, so a run can be repeated. n is an integer */
+static bool n_seed(int argc, Value *a, Value *out) {
+    NEED_ARGS("seed", 1);
+    if (a[0].t != V_NUM || !is_int_num(a[0].as.n) || fabs(a[0].as.n) > RAND_INT_MAX)
+        return nerr("seed(): requires an integer between -2^53 and 2^53");
+    rng_seed((uint64_t)(int64_t)a[0].as.n);
+    *out = NIL_V;
+    return true;
+}
+
+/* xs.pick(): a random element (nil for an empty list). The list does not change */
+static bool n_pick(int argc, Value *a, Value *out) {
+    (void)argc;
+    if (a[0].t != V_LIST) return nerr("pick(): can only be used on a list");
+    List *l = a[0].as.l;
+    *out = l->count ? l->items[rng_below((uint64_t)l->count)] : NIL_V;
+    return true;
+}
+/* xs.shuffle(): shuffles the list in place (Fisher–Yates) and returns it */
+static bool n_shuffle(int argc, Value *a, Value *out) {
+    (void)argc;
+    if (a[0].t != V_LIST) return nerr("shuffle(): can only be used on a list");
+    List *l = a[0].as.l;
+    for (int i = l->count - 1; i > 0; i--) {
+        int j = (int)rng_below((uint64_t)i + 1);
+        Value t = l->items[i]; l->items[i] = l->items[j]; l->items[j] = t;
+    }
+    *out = a[0];
+    return true;
+}
+
 static void define_native(const char *name, NativeFn f) {
     int g = global_slot(name, (int)strlen(name));   /* the arrays may grow, so get the number first */
     gvals[g] = NATIVE_V(f);
@@ -4988,7 +5248,8 @@ int main(int argc, char **argv) {
     }
 
     static const struct { const char *name; NativeFn fn; } natives[] = {
-        {"clock", n_clock}, {"sqrt", n_sqrt}, {"floor", n_floor}, {"len", n_len},
+        {"clock", n_clock}, {"time", n_time}, {"date", n_date}, {"datetime", n_datetime},
+        {"timestamp", n_timestamp}, {"parse_date", n_parse_date}, {"rand", n_rand}, {"seed", n_seed}, {"sqrt", n_sqrt}, {"floor", n_floor}, {"len", n_len},
         
         {"type", n_type},
         {"split", n_split}, {"input", n_input}, {"args", n_args}, {"log", n_log}, {"sleep", n_sleep},
