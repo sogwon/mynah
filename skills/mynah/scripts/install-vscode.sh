@@ -22,5 +22,16 @@ for old in "$target_dir"/sogwon.mynah-* "$target_dir"/sogwon.myna-*; do
 done
 cp -R "$source" "$target"
 
+# VS Code keeps its own list of installed extensions. After an upgrade, its entry would
+# still point to the folder removed above, so point it to the new one.
+list="$target_dir/extensions.json"
+if [ -f "$list" ]; then
+  tmp="$(mktemp)"
+  sed -e 's/\("id": *"sogwon\.mynah"[^}]*}, *"version": *"\)[^"]*"/\1'"$version"'"/g' \
+      -e 's/sogwon\.mynah-[0-9][0-9A-Za-z.-]*/sogwon.mynah-'"$version"'/g' "$list" > "$tmp"
+  cmp -s "$tmp" "$list" || cat "$tmp" > "$list"
+  rm -f "$tmp"
+fi
+
 echo "Installed: $target"
 echo "Restart VS Code to use it."
