@@ -61,7 +61,7 @@ cc -O2 -o mynah mynah.c -lm            # Windows: gcc -O2 -o mynah.exe mynah.c
 
 ## Status
 
-This is release version 1.3.
+This is release version 1.4.
 
 ## License
 
