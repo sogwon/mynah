@@ -2,7 +2,7 @@
   "name": "mynah",
   "displayName": "Mynah",
   "description": "Syntax highlighting and editor settings for Mynah (.myn) files",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "publisher": "sogwon",
   "license": "MIT",
   "repository": { "type": "git", "url": "https://github.com/sogwon/mynah" },
