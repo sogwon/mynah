@@ -19,7 +19,7 @@ import sys
 import threading
 
 __all__ = ["run", "stream", "arun", "astream", "Result", "MynahError"]
-__version__ = "0.1.0"
+__version__ = "1.4.0"
 
 WINDOWS = sys.platform == "win32"
 STOP_GRACE = 2.0                    # seconds between asking to end and forcing it
