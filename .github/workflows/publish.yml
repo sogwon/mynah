@@ -1,0 +1,105 @@
+name: publish
+
+# Publishes the Node.js package to npm and the Python package to PyPI.
+# Runs when a tag that starts with "v" is pushed (v1.5, ...), and by hand from the Actions tab
+# for a package-only fix (1.4.1) that gets no tag.
+#
+# No token is stored: npm and PyPI trust this workflow through OpenID Connect ("trusted publishing").
+# Each registry must list sogwon/mynah, this file (publish.yml) and the environment "release"
+# as a trusted publisher; see RELEASING.md.
+#
+# A version that is already on the registry is skipped, so running this again is safe.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      node: ${{ steps.read.outputs.node }}
+      python: ${{ steps.read.outputs.python }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read the package versions
+        id: read
+        run: |
+          node_version=$(node -p "require('./node/package.json').version")
+          python_version=$(sed -n 's/^version = "\(.*\)"$/\1/p' python/pyproject.toml)
+          init_version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' python/mynah/__init__.py)
+          echo "node: $node_version, python: $python_version, __init__: $init_version"
+          test "$python_version" = "$init_version" || { echo "pyproject.toml and __init__.py disagree"; exit 1; }
+          echo "node=$node_version" >> "$GITHUB_OUTPUT"
+          echo "python=$python_version" >> "$GITHUB_OUTPUT"
+      - name: Check the versions against the tag
+        if: github.ref_type == 'tag'
+        env:
+          TAG: ${{ github.ref_name }}
+          NODE_VERSION: ${{ steps.read.outputs.node }}
+          PYTHON_VERSION: ${{ steps.read.outputs.python }}
+        run: |
+          want="${TAG#v}.0"
+          test "$NODE_VERSION" = "$want" || { echo "node/package.json is $NODE_VERSION, the tag wants $want"; exit 1; }
+          test "$PYTHON_VERSION" = "$want" || { echo "python/pyproject.toml is $PYTHON_VERSION, the tag wants $want"; exit 1; }
+
+  npm:
+    needs: versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Skip a version that is already published
+        id: check
+        env:
+          VERSION: ${{ needs.versions.outputs.node }}
+        run: |
+          if npm view "mynah-node@$VERSION" version >/dev/null 2>&1; then
+            echo "mynah-node $VERSION is already on npm"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Test
+        if: steps.check.outputs.skip != 'true'
+        run: cd node && npm test
+      - name: Publish
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          npm install -g npm@latest   # trusted publishing needs npm 11.5.1 or later
+          cd node && npm publish --provenance --access public
+
+  pypi:
+    needs: versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.x"
+      - name: Test
+        run: cd python && python -m unittest discover -s tests
+      - name: Build
+        run: |
+          python -m pip install -q build twine
+          python -m build -o dist python
+          python -m twine check dist/*
+      - uses: pypa/gh-action-pypi-publish@v1.14.3
+        with:
+          skip-existing: true
