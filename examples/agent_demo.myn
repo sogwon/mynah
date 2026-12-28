@@ -4,6 +4,7 @@ agent claude
 agent explorer = claude {dir: ".", tools: ["Read", "Grep", "Glob"]}
 # agent coder = codex                                # when the Codex CLI is installed
 # agent gem = gemini {model: "<model name>"}         # when the Gemini CLI is installed
+# agent agy = antigravity                            # when the Antigravity CLI is installed
 
 # 1) Just ask → a string
 print(ask() /* Write a one-line introduction that suits a programming language named Mynah */)

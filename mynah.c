@@ -1193,6 +1193,7 @@ static const char *type_schema(Buf *b, Value spec, int depth) {
  *   claude   Claude Code   claude -p --output-format json [--json-schema ...] -- prompt
  *   codex    Codex CLI     codex exec --skip-git-repo-check -- prompt
  *   gemini   Gemini CLI    gemini -p prompt
+ *   antigravity  Antigravity CLI  agy -p prompt
  *   cli      any other program (cmd option required):  cmd [args...] prompt  → stdout is the answer
  * ============================================================ */
 typedef struct {
@@ -1206,10 +1207,11 @@ static const AgentKind agent_kinds[] = {
     {"claude", "claude", {NULL},                              "--model", "--", true},
     {"codex",  "codex",  {"exec", "--skip-git-repo-check"},   "--model", "--", false},
     {"gemini", "gemini", {NULL},                              "--model", "-p", false},
+    {"antigravity", "agy", {NULL},                            "--model", "-p", false},
     {"cli",    NULL,     {NULL},                              NULL,      NULL, false},
 };
 #define NAGENT_KINDS ((int)(sizeof agent_kinds / sizeof agent_kinds[0]))
-#define AGENT_KIND_NAMES "claude, codex, gemini, cli"
+#define AGENT_KIND_NAMES "claude, codex, gemini, antigravity, cli"
 
 /* One declared agent. Options are fixed at declaration and do not change at run time. */
 typedef struct {
@@ -4563,7 +4565,7 @@ static bool agent_parse_json(const char *s, int n, Value *out) {
     return ok;
 }
 
-/* ----- Other CLIs (codex, gemini, cli): stdout is the answer, and JSON is extracted from the returned text ----- */
+/* ----- Other CLIs (codex, gemini, antigravity, cli): stdout is the answer, and JSON is extracted from the returned text ----- */
 static bool agent_finish_cli(const char *exe, Buf *so, Buf *se, int status, Value spec, bool text_mode, Value *out) {
     trim_end(se);
     trim_end(so);

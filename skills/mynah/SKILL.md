@@ -1,6 +1,6 @@
 ---
 name: mynah
-description: Write, run, and debug programs in Mynah (.myn files), a small scripting language where AI-agent calls (`ask`) are part of the syntax, and set up a computer for it (install the interpreter, VS Code syntax highlighting, opening .myn files with an editor). Use when the user asks for a Mynah script, mentions a .myn file or the `mynah` command, wants a script that calls Claude Code, Codex CLI, or Gemini CLI and uses the answers as typed values, or asks to set up their editor or file type for Mynah.
+description: Write, run, and debug programs in Mynah (.myn files), a small scripting language where AI-agent calls (`ask`) are part of the syntax, and set up a computer for it (install the interpreter, VS Code syntax highlighting, opening .myn files with an editor). Use when the user asks for a Mynah script, mentions a .myn file or the `mynah` command, wants a script that calls Claude Code, Codex CLI, Gemini CLI, or Antigravity CLI and uses the answers as typed values, or asks to set up their editor or file type for Mynah.
 ---
 
 # Mynah
@@ -118,4 +118,4 @@ Use `async` for agents that read or think. Agents that edit files in the same fo
 1. Write the script, then run it. A compile error names the line; fix and rerun.
 2. An `ask` runs a real agent and can take a while and use the user's quota. While developing the surrounding logic, test with the mock agent if the repository is available: `agent mock = claude {cmd: "test/mock_claude.py"}`. Say so when a result came from a mock.
 3. When an answer does not match `-> type`, the run stops with an error. Make the prompt more specific instead of loosening the type.
-4. Agents run as command-line programs under the user's own login (Claude Code, Codex CLI, Gemini CLI). Mynah does not use API keys; never add one.
+4. Agents run as command-line programs under the user's own login (Claude Code, Codex CLI, Gemini CLI, Antigravity CLI). Mynah does not use API keys; never add one.
