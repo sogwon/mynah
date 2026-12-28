@@ -126,7 +126,9 @@ node _tools/sync-docs.js            # copy docs/, apply the changed lines to eve
 1. Translate the lines listed in `i18n/pending.json` into each language.
 2. `node _tools/sync-docs.js --check` until nothing is left (it then deletes `pending.json`).
 3. Homepage text that quotes the guide is updated by the script; other homepage text (`i18n/<lang>.json`) is edited by hand, copied from the docs rather than newly written.
-4. Commit and push `master`; GitHub Pages publishes it.
+4. A pending line that must stay identical to English (a code example such as `agent agy = antigravity`, like the `gemini` line before it) is removed from `pending.json` by hand; `--check` counts a line as translated only when it differs from English. The Korean pages write agent names in Hangul (`agent 제미니 = gemini`), so translate those there.
+5. Raise the version shown on the site: `index.html` (`"version"`, `LLM INTERPRETER · vX.Y`, the footer), `_tools/seo.js` (`version`) and `_tools/build-docs.js` (the footer), then run `node _tools/sync-docs.js` again to rebuild the pages. Also keep "about N lines" in `README.md` and the homepage (`perf_p`) close to `wc -l mynah.c`.
+6. Commit and push `master` after the tag is released; GitHub Pages publishes it.
 
 Check: https://sogwon.github.io/mynah/guide.html shows the new section.
 
@@ -147,5 +149,5 @@ sh skills/mynah/scripts/install-vscode.sh                       # only if the ex
 - [ ] `publish` workflow green
 - [ ] `npm view mynah-node version` is `X.Y.0`
 - [ ] PyPI shows `mynah-python` `X.Y.0`
-- [ ] Site synced, `--check` clean, pushed
+- [ ] Site synced, `--check` clean, version on the site raised, pushed
 - [ ] Local `mynah --version` is `X.Y`
