@@ -3,7 +3,7 @@
 **Mynah is an interpreted language with AI-agent calls built into the language itself.**
 You declare the agents you want to use with `agent` at the top of the file, then call them from ordinary code with `ask` and a prompt block (`/* */`). The result comes straight back as a value of the type you specified (number, string, list, or map), ready to use.
 
-It is a bytecode interpreter in a single C file (`mynah.c`, about 4,900 lines) and builds with nothing but a C compiler, with no external libraries. Ordinary code runs 1.5 to 2 times faster than Python.
+It is a bytecode interpreter in a single C file (`mynah.c`, about 5,300 lines) and builds with nothing but a C compiler, with no external libraries. Ordinary code runs 1.5 to 2 times faster than Python.
 
 ```mynah
 agent claude                              # the first agent declared is the default
@@ -61,7 +61,7 @@ cc -O2 -o mynah mynah.c -lm            # Windows: gcc -O2 -o mynah.exe mynah.c
 
 ## Status
 
-This is release version 1.4.
+This is release version 1.5.
 
 ## License
 

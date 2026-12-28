@@ -1,5 +1,5 @@
 /*
- * Mynah 1.4 — a small, fast bytecode-interpreted language (C implementation)
+ * Mynah 1.5 — a small, fast bytecode-interpreted language (C implementation)
  * Copyright (c) 2026 Sogwon Choé. MIT License (see the LICENSE file)
  *
  * Build:  cc -O2 -o mynah mynah.c -lm
@@ -5205,7 +5205,7 @@ static char *read_file(const char *path) {
     return buf;
 }
 
-#define MYNAH_VERSION "1.4"
+#define MYNAH_VERSION "1.5"
 
 int main(int argc, char **argv) {
     bool dump = false, show_version = false;
