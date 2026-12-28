@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# A mock program for tests that imitates a CLI agent answering on standard output (codex exec, gemini -p, etc.)
+# A mock program for tests that imitates a CLI agent answering on standard output (codex exec, gemini -p, agy -p, etc.)
 # The last argument is the prompt. When a type is given, "JSON Schema: {...}" is appended to the prompt.
 import json, os, sys
 

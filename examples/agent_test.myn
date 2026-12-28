@@ -6,6 +6,7 @@ agent opts = claude {cmd: "test/mock_claude.py", model: "sonnet", system: "Answe
 agent in_tmp = claude {cmd: "test/mock_claude.py", dir: "test"}
 agent coder = codex {cmd: "test/mock_cli.py", model: "model-a"}
 agent gem = gemini {cmd: "test/mock_cli.py", system: "[System] Answer briefly", dir: "test"}
+agent agy = antigravity {cmd: "test/mock_cli.py", model: "model-b"}
 agent mine = cli {cmd: "test/mock_cli.py", args: ["--quiet", "-x"]}
 
 # using the default agent (the first one declared, 'mock'): ask() with no name
@@ -46,13 +47,17 @@ print(len(ask() -> [string] /* Fruits */) + 1)
 print(from_json(ask(opts) /* ARGS */))
 print(ask(in_tmp) /* PWD */)
 
-# CLI agents that answer on standard output (codex, gemini, cli)
+# CLI agents that answer on standard output (codex, gemini, antigravity, cli)
 print(ask(coder) /* Introduce Mynah in one sentence */)
 print(ask(coder) -> int /* How many primes are there? */)
 print(ask(gem) -> {name: string, hobbies: [string], temper: ["introvert", "extrovert"]} /* One fictional person */)
 print(ask(mine) -> [string] /* A few fruit names */)
 print(from_json(ask(coder) /* ARGS */))
 print(from_json(ask(gem) /* ARGS */))
+print(ask(agy) -> [string] /* A few fruit names */)
+let agy_args = from_json(ask(agy) /* ARGS */)
+print(agy_args)
+if agy_args[0] != "--model" or agy_args[1] != "model-b" or agy_args[2] != "-p" { print("FAILED antigravity arguments: ${agy_args}") }
 print(from_json(ask(mine) /* ARGS */))
 print(ask(gem) /* PWD */)
 print(ask(gem) /* Hello */)

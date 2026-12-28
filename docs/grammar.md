@@ -251,6 +251,7 @@ agent claude                                      # the first one declared is th
 agent reviewer = claude {model: "sonnet", tools: ["Read"], dir: "."}
 agent coder = codex
 agent gem = gemini
+agent agy = antigravity
 agent mine = cli {cmd: "my-agent", args: ["--quiet"]}
 
 let sum = ask(claude) -> int /*
@@ -264,6 +265,7 @@ let answer = ask() /* Ask the default agent and receive a string */
 | `claude` | [Claude Code](https://claude.com/claude-code): `claude -p --output-format json ... -- prompt` | JSON output; the type is passed with `--json-schema` |
 | `codex` | Codex CLI: `codex exec --skip-git-repo-check -- prompt` | Standard output |
 | `gemini` | Gemini CLI: `gemini -p prompt` | Standard output |
+| `antigravity` | [Antigravity CLI](https://antigravity.google/product/antigravity-cli): `agy -p prompt` | Standard output |
 | `cli` | Any other program: `cmd [args...] prompt` | Standard output |
 
 - Agents are declared before any other statement. Every kind works by running a command-line program, without going through a shell, so a prompt is safe no matter what characters it contains.
